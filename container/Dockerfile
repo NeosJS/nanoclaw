@@ -79,7 +79,8 @@ RUN --mount=type=cache,target=/root/.cache/pnpm \
     pnpm install -g \
         "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
         "agent-browser@${AGENT_BROWSER_VERSION}" \
-        "vercel@${VERCEL_VERSION}"
+        "vercel@${VERCEL_VERSION}" \
+        "@tobilu/qmd"
 
 # ---- agent-runner ------------------------------------------------------------
 WORKDIR /app

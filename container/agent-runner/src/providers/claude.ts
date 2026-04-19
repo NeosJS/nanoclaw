@@ -36,6 +36,7 @@ const TOOL_ALLOWLIST = [
   'Skill',
   'NotebookEdit',
   'mcp__nanoclaw__*',
+  'mcp__qmd__*',
 ];
 
 interface SDKUserMessage {
