@@ -141,10 +141,10 @@ export function cleanupOrphans(): void {
         .map((c) => c.configuration.id);
     } else {
       // Docker / Podman: `docker ps` outputs NDJSON (one object per line)
-      const output = execSync(
-        `${CONTAINER_RUNTIME_BIN} ps --filter name=nanoclaw- --format json`,
-        { stdio: ['pipe', 'pipe', 'pipe'], encoding: 'utf-8' },
-      );
+      const output = execSync(`${CONTAINER_RUNTIME_BIN} ps --filter name=nanoclaw- --format json`, {
+        stdio: ['pipe', 'pipe', 'pipe'],
+        encoding: 'utf-8',
+      });
       orphans = (output || '')
         .trim()
         .split('\n')

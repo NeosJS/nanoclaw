@@ -80,10 +80,7 @@ export class EmacsBridgeChannel implements ChannelAdapter {
 
   // --- Private helpers ---
 
-  private checkAuth(
-    req: http.IncomingMessage,
-    res: http.ServerResponse,
-  ): boolean {
+  private checkAuth(req: http.IncomingMessage, res: http.ServerResponse): boolean {
     if (!this.authToken) return true;
     const header = req.headers['authorization'] ?? '';
     if (header === `Bearer ${this.authToken}`) return true;
@@ -91,11 +88,7 @@ export class EmacsBridgeChannel implements ChannelAdapter {
     return false;
   }
 
-  private handlePost(
-    req: http.IncomingMessage,
-    res: http.ServerResponse,
-    config: ChannelSetup,
-  ): void {
+  private handlePost(req: http.IncomingMessage, res: http.ServerResponse, config: ChannelSetup): void {
     let body = '';
     req.on('data', (chunk) => (body += chunk));
     req.on('end', () => {
@@ -137,9 +130,7 @@ export class EmacsBridgeChannel implements ChannelAdapter {
   private handlePoll(url: URL, res: http.ServerResponse): void {
     const since = parseInt(url.searchParams.get('since') ?? '0', 10);
     const messages = this.buffer.filter((m) => m.timestamp > since);
-    res
-      .writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
-      .end(JSON.stringify({ messages }));
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify({ messages }));
   }
 
   private ensureClaudeMd(): void {
@@ -210,11 +201,9 @@ function extractText(message: OutboundMessage): string | null {
 registerChannelAdapter('emacs', {
   factory: () => {
     const envVars = readEnvFile(['EMACS_CHANNEL_PORT', 'EMACS_AUTH_TOKEN']);
-    const portStr =
-      process.env.EMACS_CHANNEL_PORT || envVars.EMACS_CHANNEL_PORT || '8766';
+    const portStr = process.env.EMACS_CHANNEL_PORT || envVars.EMACS_CHANNEL_PORT || '8766';
     const port = parseInt(portStr, 10);
-    const authToken =
-      process.env.EMACS_AUTH_TOKEN || envVars.EMACS_AUTH_TOKEN || null;
+    const authToken = process.env.EMACS_AUTH_TOKEN || envVars.EMACS_AUTH_TOKEN || null;
 
     return new EmacsBridgeChannel(port, authToken);
   },
