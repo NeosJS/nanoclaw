@@ -8,8 +8,8 @@ import os from 'os';
 
 import { log } from './log.js';
 
-/** The container runtime binary name. */
-export const CONTAINER_RUNTIME_BIN = 'container';
+/** The container runtime binary name. Override with CONTAINER_RUNTIME env var. */
+export const CONTAINER_RUNTIME_BIN = process.env.CONTAINER_RUNTIME || 'docker';
 
 /**
  * IP address containers use to reach the host machine.
@@ -36,8 +36,7 @@ function detectHostGateway(): string {
  * Docker (Linux): bind to the docker0 bridge IP so only containers can reach it,
  *   falling back to 0.0.0.0 if the interface isn't found.
  */
-export const PROXY_BIND_HOST =
-  process.env.CREDENTIAL_PROXY_HOST || detectProxyBindHost();
+export const PROXY_BIND_HOST = process.env.CREDENTIAL_PROXY_HOST || detectProxyBindHost();
 
 function detectProxyBindHost(): string {
   if (os.platform() === 'darwin') return '127.0.0.1';
@@ -80,6 +79,28 @@ export function stopContainer(name: string): void {
 
 /** Ensure the container runtime is running, starting it if needed. */
 export function ensureContainerRuntimeRunning(): void {
+  const isAppleContainer = CONTAINER_RUNTIME_BIN === 'container';
+
+  if (!isAppleContainer) {
+    // Docker / Podman: check with `info`, cannot self-start
+    try {
+      execSync(`${CONTAINER_RUNTIME_BIN} info`, { stdio: 'pipe' });
+      log.debug('Container runtime already running');
+    } catch (err) {
+      log.error('Failed to connect to container runtime', { err });
+      console.error('\n╔════════════════════════════════════════════════════════════════╗');
+      console.error('║  FATAL: Container runtime is not reachable                     ║');
+      console.error('║                                                                ║');
+      console.error('║  Agents cannot run without a container runtime. To fix:        ║');
+      console.error(`║  1. Ensure Docker (or ${CONTAINER_RUNTIME_BIN}) is running               ║`);
+      console.error('║  2. Restart NanoClaw                                           ║');
+      console.error('╚════════════════════════════════════════════════════════════════╝\n');
+      throw new Error('Container runtime is required but failed to start', { cause: err });
+    }
+    return;
+  }
+
+  // Apple Container: supports system status / system start
   try {
     execSync(`${CONTAINER_RUNTIME_BIN} system status`, { stdio: 'pipe' });
     log.debug('Container runtime already running');
@@ -106,14 +127,32 @@ export function ensureContainerRuntimeRunning(): void {
 /** Kill orphaned NanoClaw containers from previous runs. */
 export function cleanupOrphans(): void {
   try {
-    const output = execSync(`${CONTAINER_RUNTIME_BIN} ls --format json`, {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      encoding: 'utf-8',
-    });
-    const containers: { status: string; configuration: { id: string } }[] = JSON.parse(output || '[]');
-    const orphans = containers
-      .filter((c) => c.status === 'running' && c.configuration.id.startsWith('nanoclaw-'))
-      .map((c) => c.configuration.id);
+    const isAppleContainer = CONTAINER_RUNTIME_BIN === 'container';
+    let orphans: string[];
+
+    if (isAppleContainer) {
+      const output = execSync(`${CONTAINER_RUNTIME_BIN} ls --format json`, {
+        stdio: ['pipe', 'pipe', 'pipe'],
+        encoding: 'utf-8',
+      });
+      const containers: { status: string; configuration: { id: string } }[] = JSON.parse(output || '[]');
+      orphans = containers
+        .filter((c) => c.status === 'running' && c.configuration.id.startsWith('nanoclaw-'))
+        .map((c) => c.configuration.id);
+    } else {
+      // Docker / Podman: `docker ps` outputs NDJSON (one object per line)
+      const output = execSync(
+        `${CONTAINER_RUNTIME_BIN} ps --filter name=nanoclaw- --format json`,
+        { stdio: ['pipe', 'pipe', 'pipe'], encoding: 'utf-8' },
+      );
+      orphans = (output || '')
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as { Names: string; State: string })
+        .filter((c) => c.State === 'running' && c.Names.startsWith('nanoclaw-'))
+        .map((c) => c.Names);
+    }
     for (const name of orphans) {
       try {
         stopContainer(name);
